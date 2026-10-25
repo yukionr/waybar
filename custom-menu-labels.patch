@@ -1,0 +1,19 @@
+--- a/src/modules/custom.cpp
++++ b/src/modules/custom.cpp
+@@ -340,6 +340,16 @@
+   };
+   while (getline(output, line)) {
+     auto parsed = parser_.parse(line);
++    // Labels can change without recreating the menu or its action bindings.
++    const auto& labels = parsed["menu-labels"];
++    if (labels.isObject()) {
++      for (auto it = labels.begin(); it != labels.end(); ++it) {
++        auto item = submenus_.find(it.key().asString());
++        if (item != submenus_.end() && item->second != nullptr && it->isString()) {
++          gtk_menu_item_set_label(item->second, it->asCString());
++        }
++      }
++    }
+     const bool escape = config_["escape"].isBool() && config_["escape"].asBool();
+     if (escape) {
+       text_ = Glib::Markup::escape_text(sanitize(parsed["text"].asString()));

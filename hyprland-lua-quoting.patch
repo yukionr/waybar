@@ -1,0 +1,54 @@
+--- a/src/modules/hyprland/backend.cpp
++++ b/src/modules/hyprland/backend.cpp
+@@ -343,6 +343,23 @@
+   s_luaProtocolDetected_ = luaProto;
+   return luaProto;
+ }
++
++namespace {
++std::string quoteLuaString(const std::string& value) {
++  std::string quoted = "\"";
++  for (unsigned char c : value) {
++    if (c == '\\' || c == '"') {
++      quoted += '\\';
++      quoted += c;
++    } else if (c < 32 || c == 127) {
++      quoted += fmt::format("\\{:03}", static_cast<unsigned>(c));
++    } else {
++      quoted += c;
++    }
++  }
++  return quoted + '"';
++}
++}  // namespace
+ 
+ std::string IPC::buildLuaDispatch(const std::string& dispatcher, const std::string& arg) {
+   // Map old-style dispatchers to the new Lua hl.dsp API.
+@@ -357,23 +374,23 @@
+   // New format:  /dispatch hl.dsp.workspace.toggle_special("name")
+ 
+   if (dispatcher == "workspace") {
+-    return "/dispatch hl.dsp.focus({ workspace = \"" + arg + "\" })";
++    return "/dispatch hl.dsp.focus({ workspace = " + quoteLuaString(arg) + " })";
+   }
+   if (dispatcher == "focusworkspaceoncurrentmonitor") {
+-    return "/dispatch hl.dsp.focus({ workspace = \"" + arg + "\", on_current_monitor = true })";
++    return "/dispatch hl.dsp.focus({ workspace = " + quoteLuaString(arg) + ", on_current_monitor = true })";
+   }
+   if (dispatcher == "togglespecialworkspace") {
+     if (arg.empty()) {
+       return "/dispatch hl.dsp.workspace.toggle_special()";
+     }
+-    return "/dispatch hl.dsp.workspace.toggle_special(\"" + arg + "\")";
++    return "/dispatch hl.dsp.workspace.toggle_special(" + quoteLuaString(arg) + ")";
+   }
+ 
+   // Fallback for any other dispatcher: try the old format wrapped in dispatch().
+   // This may not work for all dispatchers, but it's a reasonable default.
+   spdlog::warn("Hyprland IPC: unknown dispatcher '{}' in Lua mode, attempting generic format",
+                dispatcher);
+-  return "/dispatch hl.dsp." + dispatcher + "(\"" + arg + "\")";
++  return "/dispatch hl.dsp." + dispatcher + "(" + quoteLuaString(arg) + ")";
+ }
+ 
+ std::string IPC::dispatch(const std::string& dispatcher, const std::string& arg) {

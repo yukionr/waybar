@@ -1,0 +1,19 @@
+--- a/src/modules/cava/cavaGLSL.cpp
++++ b/src/modules/cava/cavaGLSL.cpp
+@@ -22,6 +22,7 @@
+   }
+   gl_area_.get_style_context()->add_class(MODULE_CLASS);
+ 
++  gl_area_.set_has_alpha(true);
+   gl_area_.set_use_es(true);
+   gl_area_.signal_realize().connect(sigc::mem_fun(*this, &CavaGLSL::onRealize));
+   gl_area_.signal_render().connect(sigc::mem_fun(*this, &CavaGLSL::onRender), false);
+@@ -258,7 +259,7 @@
+     spdlog::error("{0}. Could not find vertex position shader variable", name_);
+   }
+ 
+-  glClearColor(0.f, 0.f, 0.f, 1.f);
++  glClearColor(0.f, 0.f, 0.f, 0.f);
+ 
+   GLfloat vertexData[]{-1.0f, -1.0f, 1.0f, -1.0f, 1.0f, 1.0f, -1.0f, 1.0f};
+   GLint indexData[]{0, 1, 2, 3};

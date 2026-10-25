@@ -1,0 +1,31 @@
+--- a/src/modules/cava/cavaGLSL.cpp
++++ b/src/modules/cava/cavaGLSL.cpp
+@@ -1,6 +1,7 @@
+ #include "modules/cava/cavaGLSL.hpp"
+ 
+ #include <spdlog/spdlog.h>
++#include <gdkmm/rgba.h>
+ 
+ #include <algorithm>
+ #include <cstdio>
+@@ -309,6 +310,20 @@
+ }
+ 
+ void waybar::modules::cava::CavaGLSL::initSurface() {
++  auto set_bar_color = [this](const char* key, const char* fallback, const char* uniform) {
++    Gdk::RGBA color;
++    color.set(fallback);
++    if (config_[key].isString() && !color.set(config_[key].asString())) {
++      color.set(fallback);
++      spdlog::warn("cava: Invalid {}, using {}", key, fallback);
++    }
++    glUniform4f(glGetUniformLocation(shaderProgram_, uniform), color.get_red(),
++                color.get_green(), color.get_blue(), color.get_alpha());
++  };
++  set_bar_color("bar-bottom-color", "rgba(0, 0, 0, 1.0)", "bar_bottom_color");
++  set_bar_color("bar-top-color", "rgba(0, 0, 0, 0.3)", "bar_top_color");
++
++
+   Colors color = {0};
+   GLint uniform_bg_col{glGetUniformLocation(shaderProgram_, "bg_color")};
+   parse_color(bcolor_.c_str(), &color);

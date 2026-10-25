@@ -1,0 +1,135 @@
+--- a/src/modules/idle_inhibitor.cpp
++++ b/src/modules/idle_inhibitor.cpp
+@@ -11,10 +11,10 @@
+ waybar::modules::IdleInhibitor::IdleInhibitor(const std::string& id, const Bar& bar,
+                                               const Json::Value& config)
+     : ALabel(config, "idle_inhibitor", id, "{status}", 0, false, true),
++      idle_notification_(nullptr),
++      idle_timeout_ms_(0),
+       bar_(bar),
+       idle_inhibitor_(nullptr),
+-      idle_notification_(nullptr),
+-      idle_timeout_ms_(0),
+       pid_(-1),
+       timeout(config_["timeout"].asDouble()),
+       timeout_step(config_["timeout-step"].isDouble() ? config_["timeout-step"].asDouble() : 10),
+--- a/src/modules/mpris/mpris.cpp
++++ b/src/modules/mpris/mpris.cpp
+@@ -31,11 +31,11 @@
+       dynamic_separator_(" - "),
+       truncate_hours_(true),
+       tooltip_len_limits_(false),
+-      prefer_album_artist_(false),
+-      hide_on_paused_(false),
+       // this character is used in Gnome so it's fine to use it here
+       ellipsis_("\u2026"),
+       player_("playerctld"),
++      prefer_album_artist_(false),
++      hide_on_paused_(false),
+       manager(),
+       player(),
+       last_update_(std::chrono::system_clock::now() - interval_) {
+--- a/include/modules/wireplumber.hpp
++++ b/include/modules/wireplumber.hpp
+@@ -1,7 +1,15 @@
+ #pragma once
+ 
+ #include <fmt/format.h>
++// WirePlumber's C header combines distinct enum types in an inline function.
++#if defined(__GNUC__)
++#pragma GCC diagnostic push
++#pragma GCC diagnostic ignored "-Wdeprecated-enum-enum-conversion"
++#endif
+ #include <wp/wp.h>
++#if defined(__GNUC__)
++#pragma GCC diagnostic pop
++#endif
+ 
+ #include <algorithm>
+ #include <array>
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -180,16 +180,25 @@
+   char const* journal_stream = std::getenv("JOURNAL_STREAM");
+ 
+   if (journal_stream != nullptr) {
+-    dev_t device;
+-    ino_t inode;
++    dev_t device{};
++    ino_t inode{};
+     size_t len = std::strlen(journal_stream);
+ 
+     auto result = std::from_chars(journal_stream, journal_stream + len, device);
+-    if (result.ec == std::errc{})
+-      result = std::from_chars(result.ptr + 1, journal_stream + len, inode);
++    if (result.ec == std::errc{}) {
++      if (result.ptr == journal_stream + len || *result.ptr != ':') {
++        result.ec = std::errc::invalid_argument;
++      } else {
++        result = std::from_chars(result.ptr + 1, journal_stream + len, inode);
++        if (result.ec == std::errc{} && result.ptr != journal_stream + len) {
++          result.ec = std::errc::invalid_argument;
++        }
++      }
++    }
+     if (result.ec != std::errc{}) {
+       spdlog::warn("malformed JOURNAL_STREAM (\"{}\"): {}, logging to console", journal_stream,
+                    std::make_error_condition(result.ec).message());
++      return;
+     }
+ 
+     struct stat f_stderr;
+--- a/src/modules/battery.cpp
++++ b/src/modules/battery.cpp
+@@ -13,7 +13,6 @@
+ #include <libudev.h>
+ #include <poll.h>
+ #include <spdlog/spdlog.h>
+-#include <sys/signalfd.h>
+ 
+ waybar::modules::Battery::Battery(const std::string& id, const Bar& bar, const Json::Value& config)
+     : ALabel(config, "battery", id, "{capacity}%", 60), last_event_(""), bar_(bar) {
+@@ -96,8 +95,9 @@
+       return;
+     }
+     if ((poll_fds_[0].revents & POLLIN) != 0) {
+-      signalfd_siginfo signal_info;
+-      read(poll_fds_[0].fd, &signal_info, sizeof(signal_info));
++      if (auto* device = udev_monitor_receive_device(mon_.get())) {
++        udev_device_unref(device);
++      }
+     }
+     refreshBatteries();
+     dp.emit();
+--- a/src/modules/wayfire/backend.cpp
++++ b/src/modules/wayfire/backend.cpp
+@@ -7,6 +7,7 @@
+ 
+ #include <algorithm>
+ #include <bit>
++#include <cerrno>
+ #include <cstdint>
+ #include <cstdlib>
+ #include <cstring>
+@@ -27,8 +28,19 @@
+ auto pack_and_write(Sock& sock, std::string&& buf) -> void {
+   uint32_t len = buf.size();
+   if constexpr (std::endian::native != std::endian::little) len = byteswap(len);
+-  (void)write(sock, &len, 4);
+-  (void)write(sock, buf.data(), buf.size());
++  auto write_all = [&sock](const void* data, size_t size) {
++    const auto* bytes = static_cast<const char*>(data);
++    for (size_t offset = 0; offset < size;) {
++      auto written = write(sock, bytes + offset, size - offset);
++      if (written < 0 && errno == EINTR) continue;
++      if (written <= 0) {
++        throw std::runtime_error("Wayfire IPC: write failed");
++      }
++      offset += static_cast<size_t>(written);
++    }
++  };
++  write_all(&len, sizeof(len));
++  write_all(buf.data(), buf.size());
+ }
+ 
+ auto read_exact(Sock& sock, size_t n) -> std::string {
