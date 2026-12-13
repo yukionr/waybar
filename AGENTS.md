@@ -20,7 +20,7 @@ repository.
 - Use an isolated Wayland display for native GTK/GL rendering checks. Report
   framebuffer/property checks separately from interaction, full-bar integration,
   audio response, and real-display verification.
-- Installing the package or replacing the running Waybar requires user approval.
+- Apply the global installation and restart approvals to verified packages.
 - After an authorized rollout, verify the installed upstream-revision file,
   package version, service state, and running executable.
 - Do not commit source archives, upstream checkouts, build trees, packages, or
